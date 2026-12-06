@@ -28,13 +28,24 @@ PROVIDER_ORDER: tuple[Provider, ...] =("gemini","groq","ollama")
 # refined after connectivity testing.
 RECOVERABLE_ERRORS = (TimeoutError,
                       ConnectionError,
+                      httpx.TransportError,
                       APIConnectionError,
                       APITimeoutError,
                       InternalServerError,
                       RateLimitError,
                       ServerError)
 
-def create_gemini_llm() -> BaseChatModel:
+
+def resolve_temperature( temperature: float | None = None,) -> float:
+    """Resolve an agent-specific or default LLM temperature."""
+
+    resolved = ( settings.LLM_TEMPERATURE if temperature is None else temperature)
+
+    if not 0 <= resolved <= 1:
+        raise ValueError("LLM temperature must be between 0 and 1.")
+    return resolved
+
+def create_gemini_llm(temperature: float | None = None,) -> BaseChatModel:
     """Initialize the Google Gemini Model."""
     if (settings.GOOGLE_API_KEY is None or not settings.GOOGLE_API_KEY.get_secret_value()):
         raise ValueError("Google Gemini API key is not found")
@@ -46,7 +57,7 @@ def create_gemini_llm() -> BaseChatModel:
         max_retries = settings.LLM_MAX_RETRIES
     )
 
-def create_groq_llm() -> BaseChatModel:
+def create_groq_llm(temperature: float | None = None,) -> BaseChatModel:
     """Initialize the Groq Model."""
     if (settings.GROQ_API_KEY is None or not settings.GROQ_API_KEY.get_secret_value()):
         raise ValueError("Groq API key is not configured.")
@@ -59,7 +70,7 @@ def create_groq_llm() -> BaseChatModel:
         max_retries=settings.LLM_MAX_RETRIES
     )
 
-def create_ollama_llm() -> BaseChatModel:
+def create_ollama_llm(temperature: float | None = None,) -> BaseChatModel:
     """Initialize the ollama model."""
     return ChatOllama(
         model=settings.OLLAMA_MODEL,
@@ -72,7 +83,7 @@ def create_ollama_llm() -> BaseChatModel:
 
 
 @lru_cache(maxsize=3)
-def get_provider_llm(provider : Provider) -> BaseChatModel:
+def get_provider_llm(provider : Provider, temperature: float | None = None,) -> BaseChatModel:
     """Return an individual provider model."""
 
     if provider == "gemini":
@@ -84,7 +95,8 @@ def get_provider_llm(provider : Provider) -> BaseChatModel:
 
     raise ValueError(f"Unsupported LLM provider: {provider}")
 
-def get_provider_order() -> BaseChatModel:
+# def get_provider_order() -> BaseChatModel:
+def get_provider_order() -> list[Provider]:
     """Return the configured primary and fallback order."""
     primary = settings.LLM_PROVIDER
     if not settings.LLM_FALLBACK_ENABLED:
@@ -115,7 +127,7 @@ def get_llm() -> Runnable:
     return primary_llm.with_fallbacks(fallback_llms, exceptions_to_handle=RECOVERABLE_ERRORS)
 
 
-def get_structured_llm(schema: type[BaseModel]) -> Runnable:
+def get_structured_llm(schema: type[BaseModel],*,temperature: float | None = None,) -> Runnable:
     """Return an LLM with structured output support
     and configure provider fallbacks."""
 

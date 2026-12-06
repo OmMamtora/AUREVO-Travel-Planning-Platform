@@ -36,11 +36,16 @@ class Settings(BaseSettings):
     LLM_MAX_RETRIES: int = Field(default=1, ge=0)
 
     # Environment Configuration
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        extra="ignore"
-    )
+    model_config = SettingsConfigDict( env_file=".env", env_file_encoding="utf-8",extra="ignore")
+
+    DESTINATION_LLM_TEMPERATURE: float = Field(default=0.7, ge=0, le=1)
+    DESTINATION_CANDIDATE_POOL_SIZE:int = Field(default=12, ge=6, le=12)
+    DESTINATION_MAX_REVISION_ATTEMPTS: int = Field(default=10, gt=0)
+    DESTINATION_MAX_WORKFLOW_ATTEMPTS: int = Field(default=20, gt=0)
+    DESTINATION_MIN_PREFERRED_BUDGET_UTILIZATION: float = Field(default=0.65,ge=0,le=1,)
+    DESTINATION_MAX_PREFERRED_BUDGET_UTILIZATION: float = Field(default=0.95,ge=0,le=1,)
+    DESTINATION_GENERATION_COOLDOWN_SECONDS: int = Field(default=5, ge=0)
+
 
 
 settings = Settings()
