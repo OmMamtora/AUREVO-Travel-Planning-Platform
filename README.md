@@ -196,11 +196,6 @@ python -m unittest discover -s tests -v
 
 AUREVO aims to evolve into an intelligent travel companion that reduces the complexity of travel planning while giving travelers greater control over their budget, preferences and decisions.
 
-## Developer
-
-**Om Mamtora**  
-M.Sc. Data Science | AI, Generative AI and Agentic AI
-
 ---
 
 **AUREVO — Travel Beyond Ordinary**
