@@ -412,3 +412,51 @@
   appearance: textfield;
   -moz-appearance: textfield;
 }
+
+/* Immersive destination discovery */
+.plan-trip-layout:has(.aurevo-discovery) { max-width: 1380px; grid-template-columns: minmax(0,1fr); gap: 0; padding-top: 42px; }
+.plan-trip-layout:has(.aurevo-discovery) > .plan-trip-intro { display: none; }
+.aurevo-discovery { min-width: 0; }
+.aurevo-discovery .plan-form-heading h2 { font-family: Georgia, serif; font-size: clamp(32px,4vw,52px); }
+.aurevo-destination-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
+.aurevo-destination-card { overflow:hidden; border:1px solid var(--border); border-radius:20px; background:var(--surface); transition:transform .25s,box-shadow .25s; }
+.aurevo-destination-card:hover { transform:translateY(-4px); box-shadow:0 15px 35px #193f3215; }
+.aurevo-photo { position:relative; isolation:isolate; overflow:hidden; aspect-ratio: 16/10; background:linear-gradient(145deg,#193f32,#719481); color:white; }
+.aurevo-photo img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2; transition:transform .5s; }
+.aurevo-destination-card:hover img { transform:scale(1.045); }
+.aurevo-photo::after { content:""; position:absolute; inset:0; background:linear-gradient(transparent 25%,#102b23c9); z-index:-1; }
+.aurevo-photo-title { position:absolute; bottom:22px; left:22px; right:22px; display:grid; gap:5px; }
+.aurevo-photo-title span { font-size:12px; letter-spacing:2px; text-transform:uppercase; }
+.aurevo-photo-title strong { font: 500 clamp(25px,4vw,48px)/1.1 Georgia,serif; overflow-wrap:anywhere; }
+.aurevo-photo-credit { position:absolute; top:12px; left:12px; color:white; background:#193f32c9; padding:5px 9px; border-radius:20px; font-size:10px; text-decoration:none; }
+.aurevo-card-body { padding:22px; display:grid; gap:8px; }
+.aurevo-card-body h3 { font:500 27px Georgia,serif; color:var(--primary-dark); }
+.aurevo-card-body button { margin-top:12px; }
+.aurevo-muted { color:var(--muted); font-size:13px; line-height:1.6; }
+.aurevo-price { color:var(--primary); font-size:25px; font-weight:600; margin-top:8px; }
+.aurevo-preview { position:fixed; inset:0; margin:auto; width:min(900px,94vw); max-height:92dvh; padding:0; border:0; border-radius:24px; background:var(--surface); color:var(--text); overflow:auto; box-shadow:0 30px 100px #0005; }
+.aurevo-preview::backdrop { background:#102b23b8; backdrop-filter:blur(5px); }
+.aurevo-preview[open] { animation:aurevo-enter .25s ease-out; }
+@keyframes aurevo-enter { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+.aurevo-preview-hero { position:relative; }
+.aurevo-preview-hero .aurevo-photo { aspect-ratio:  2.5/1; min-height:210px; }
+.aurevo-close { position:absolute; top:14px; right:14px; border:0; border-radius:50%; width:42px; height:42px; background:white; color:#193f32; font-size:26px; cursor:pointer; }
+.aurevo-preview-body { padding:clamp(20px,5vw,48px); display:grid; gap:18px; }
+.aurevo-preview-body h2 { font:500 clamp(32px,5vw,54px)/1.1 Georgia,serif; color:var(--primary-dark); }
+.aurevo-preview-body h3 { font:500 24px Georgia,serif; color:var(--primary-dark); margin-top:10px; }
+.aurevo-budget-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; border-top:1px solid var(--border); padding-top:22px; }
+.aurevo-budget-grid div { display:grid; gap:8px; }
+.aurevo-budget-grid small { color:var(--muted); }
+.aurevo-budget-grid strong { color:var(--primary); font-size:clamp(20px,4vw,32px); }
+.aurevo-budget-meter { width:100%; height:10px; border:0; border-radius:20px; overflow:hidden; accent-color:#245c48; background:#e5ede3; }
+.aurevo-budget-meter::-webkit-progress-bar { background:#e5ede3; }
+.aurevo-budget-meter::-webkit-progress-value { background:#245c48; }
+.aurevo-reason { line-height:1.8; color:var(--muted); }
+.aurevo-experiences { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.aurevo-experiences div { display:grid; gap:12px; padding:18px; background:#e5ede3; color:#193f32; border-radius:14px; overflow-wrap:anywhere; }
+.aurevo-experiences span { font-size:24px; }
+.aurevo-back { background:none; border:0; color:var(--primary); cursor:pointer; padding:10px; }
+.aurevo-discovery button:focus-visible, .aurevo-preview a:focus-visible { outline:3px solid #719481; outline-offset:3px; }
+@media(max-width:1000px) { .aurevo-destination-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) { .aurevo-destination-grid { grid-template-columns:1fr; } .aurevo-experiences { grid-template-columns:1fr; } .aurevo-preview { width:96vw; max-height:94dvh; } }
+@media(prefers-reduced-motion:reduce) { .aurevo-preview[open] { animation:none; } .aurevo-destination-card,.aurevo-photo img { transition:none; } }

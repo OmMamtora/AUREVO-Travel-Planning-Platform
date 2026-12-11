@@ -34,7 +34,7 @@ export default async function PlanTripPage() {
   try {
 
     response = await fetch(
-      `${backendUrl}/auth/me`,
+      `${backendUrl.replace(/\/+$/, "")}/auth/me`,
       {
         headers: {
           Authorization: `Bearer ${token}`,

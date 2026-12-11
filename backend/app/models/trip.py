@@ -3,7 +3,7 @@ import uuid
 
 from sqlalchemy import String, Integer, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 
 from app.core.database import Base
 
@@ -49,4 +49,9 @@ class Trip(Base):
         nullable=False,
         default="pending",
         server_default="pending"
+    )
+
+    planning_state: Mapped[dict | None] = mapped_column(
+        JSONB(none_as_null=True),
+        nullable=True
     )
