@@ -1,6 +1,7 @@
 import unittest
 
-from unittest.mock import patch
+
+from unittest.mock import MagicMock, patch
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.runnables import Runnable
@@ -80,14 +81,44 @@ class TestLLMFoundation(unittest.TestCase):
         with self.assertRaises(ValueError):
             get_tool_llm([])
 
-    def test_fallback_disabled(self) -> None:
-        """Verify that disabling fallback returns the primary model."""
+    # def test_fallback_disabled(self) -> None:
+    #     """Verify that disabling fallback returns the primary model."""
 
-        with patch("app.core.llm.settings.LLM_FALLBACK_ENABLED", False):
+    #     with patch("app.core.llm.settings.LLM_FALLBACK_ENABLED", False):
+    #         llm = get_llm()
+
+    #         self.assertIsInstance(llm, BaseChatModel)
+    #         self.assertIs(llm, get_provider_llm("groq"))
+
+    def test_fallback_disabled(self):
+        """Verify that disabling fallback executes only the primary provider."""
+
+        mock_model = MagicMock()
+        mock_model.invoke.return_value = "Primary provider response"
+
+        with patch(
+            "app.core.llm.settings.LLM_FALLBACK_ENABLED", False
+        ), patch(
+            "app.core.llm.get_provider_llm",
+            return_value=mock_model,
+        ) as mock_factory:
+
             llm = get_llm()
 
-            self.assertIsInstance(llm, BaseChatModel)
-            self.assertIs(llm, get_provider_llm("groq"))
+            self.assertIsInstance(llm, Runnable)
+
+            # Verify lazy initialization.
+            mock_factory.assert_not_called()
+
+            result = llm.invoke("Test prompt")
+
+            self.assertEqual(result, "Primary provider response")
+
+            # Verify that only the primary provider is initialized.
+            mock_factory.assert_called_once()
+
+            mock_model.invoke.assert_called_once()
+
 
     def test_budget_calculation(self) -> None:
         """Verify deterministic budget calculation."""

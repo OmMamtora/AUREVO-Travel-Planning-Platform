@@ -50,7 +50,7 @@ class TestLLMFallback(unittest.TestCase):
 
         with patch(
             "app.core.llm.get_provider_llm",
-            side_effect=lambda provider: providers[provider],
+            side_effect=lambda provider, temperature=None: providers[provider],
         ):
             return get_llm().invoke(self.prompt)
 
