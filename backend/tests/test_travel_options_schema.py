@@ -183,6 +183,23 @@ class TestTransportSchema(unittest.TestCase):
 
         self.assertEqual(recommendations.options, [])
 
+    def test_explicit_unknown_availability(self) -> None:
+        """Verify that unknown availability is explicitly accepted."""
+
+        self.transport_data["availability"] = "unknown"
+
+        transport = TransportOption(**self.transport_data)
+
+        self.assertEqual(transport.availability, "unknown")
+
+    def test_invalid_availability_spelling(self) -> None:
+        """Verify that incorrectly spelled availability is rejected."""
+
+        self.transport_data["availability"] = "unkown"
+
+        with self.assertRaises(ValidationError):
+            TransportOption(**self.transport_data)
+
 
 class TestAccommodationSchema(unittest.TestCase):
 
@@ -212,6 +229,7 @@ class TestAccommodationSchema(unittest.TestCase):
             },
         }
 
+    
     def test_valid_accommodation(self) -> None:
         """Verify that valid accommodation options are accepted."""
 

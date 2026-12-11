@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
 PriceType = Literal["estimated","live","mock"]
 
-AvailabilityStatus = Literal["available", "unavailable","unkown"]
+AvailabilityStatus = Literal["available", "unavailable","unknown"]
 SourceType = Literal["api","web","llm","mock"]
 
 class DataSource(BaseModel):

@@ -1,7 +1,6 @@
-
 import unittest
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import uuid4
 
@@ -102,8 +101,20 @@ class TestDestinationExploration(unittest.TestCase):
 
         data.update(changes)
 
-        return DestinationFeasibilityResult(**data)
+        data.setdefault(
+            "start_date",
+            self.now.date() + timedelta(days=30),
+        )
 
+        data.setdefault(
+            "end_date",
+            data["start_date"] + timedelta(
+                days=data["planning_input"].duration_days - 1
+            ),
+        )
+
+        return DestinationFeasibilityResult(**data)
+    
     def test_default_preferences(self):
         preferences = DestinationPreferences()
 
