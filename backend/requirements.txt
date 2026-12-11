@@ -1,7 +1,7 @@
 fastapi
 uvicorn[standard]
 sqlalchemy
-psycopg
+psycopg[binary]
 alembic
 pydantic-settings
 python-jose[cryptography]
