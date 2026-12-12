@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from app.schemas.planning import TravelDetails
-from app.schemas.destination import DestinationRecommendation, DestinationRecommendations, DestinationIdentity, DestinationFeasibilityResult
+from app.schemas.destination import CustomDestinationInput, DestinationRecommendationBatch, DestinationExplorationState, DestinationRecommendation, DestinationRecommendations, DestinationIdentity, DestinationFeasibilityResult
 from app.schemas.transport import TransportRecommendations
 from app.schemas.accommodation import AccommodationRecommendations
 from app.schemas.research import TravelResearch
@@ -45,6 +45,28 @@ from app.agents.supervisor import (
 )
 
 
+def record_history(state, recommendations):
+    now = datetime.now(timezone.utc)
+    state["destination_exploration"] = DestinationExplorationState(
+        recommendation_history=[DestinationRecommendationBatch(
+            batch_id=uuid4(), input_revision=1, batch_number=1,
+            planning_input=state["planning_input"], recommendations=recommendations,
+            generated_at=now)], generation_count=1, generation_attempts=1,
+        total_generation_attempts=1, last_generation_at=now)
+
+
+def record_feasibility(state, status="preliminarily_feasible"):
+    details = normalize_travel_details(state)
+    state["destination_feasibility"] = DestinationFeasibilityResult(
+        destination=DestinationIdentity.from_recommendation(state["selected_destination"]),
+        input_revision=state["destination_exploration"].input_revision,
+        planning_input=state["planning_input"], departure_city=details.departure_city,
+        departure_country_code=details.departure_country_code, travellers=details.travellers,
+        start_date=details.start_date, end_date=details.end_date, status=status,
+        estimated_budget_inr=Decimal("40000"), reason="Test assessment",
+        assessed_at=datetime.now(timezone.utc))
+
+
 class TestSupervisorAgent(unittest.TestCase):
 
     def setUp(self) -> None:
@@ -78,6 +100,7 @@ class TestSupervisorAgent(unittest.TestCase):
         self.state["destination_recommendations"] = DestinationRecommendations(
             recommendations=[self.destination],
         )
+        record_history(self.state, [self.destination])
 
     def select_destination(self) -> None:
         """Simulate a valid user destination selection."""
@@ -168,7 +191,7 @@ class TestSupervisorAgent(unittest.TestCase):
 
         self.assertEqual(
             get_missing_user_information(self.state),
-            ("selected_destination",),
+            ("destination_action",),
         )
 
     def test_missing_travel_details(self) -> None:
@@ -250,6 +273,7 @@ class TestSupervisorAgent(unittest.TestCase):
 
     def test_transport_agent_decision(self) -> None:
         self.add_travel_details()
+        record_feasibility(self.state)
 
         decision = select_next_action(self.state)
 
@@ -271,6 +295,7 @@ class TestSupervisorAgent(unittest.TestCase):
 
     def test_empty_transport_recommendations(self) -> None:
         self.add_travel_details()
+        record_feasibility(self.state)
 
         self.state["transport_recommendations"] = TransportRecommendations()
 
@@ -294,6 +319,56 @@ class TestSupervisorAgent(unittest.TestCase):
 
         self.assertEqual(decision.action, "request_user_input")
         self.assertEqual(decision.required_fields, ["start_date", "end_date"])
+
+    def test_missing_feasibility_routes_to_assessment(self):
+        self.add_travel_details()
+        update = supervisor_agent(self.state)
+        self.assertEqual(update["supervisor_decision"].action, "assess_destination_feasibility")
+        self.assertEqual(update["workflow"].status, "running")
+
+    def test_non_feasible_assessment_pauses(self):
+        self.add_travel_details()
+        for status in ("potentially_infeasible", "uncertain"):
+            record_feasibility(self.state, status)
+            update = supervisor_agent(self.state)
+            self.assertEqual(update["workflow"].status, "waiting_for_user")
+            self.assertEqual(update["supervisor_decision"].required_fields, ["destination_feasibility"])
+
+    def test_stale_assessment_clears_downstream(self):
+        self.add_travel_details()
+        record_feasibility(self.state)
+        self.state["travel_details"] = self.state["travel_details"].model_copy(update={"travellers": 3})
+        self.state["plan_hash"] = "a" * 64
+        update = supervisor_agent(self.state)
+        self.assertEqual(update["supervisor_decision"].action, "assess_destination_feasibility")
+        self.assertIsNone(update["plan_hash"])
+        self.assertEqual(self.state["plan_hash"], "a" * 64)
+        self.assertNotIn("destination_feasibility", update["workflow"].completed_stages)
+
+    def test_custom_destination_before_resolution(self):
+        self.add_travel_details()
+        self.state["selected_destination"] = None
+        self.state["custom_destination"] = CustomDestinationInput(destination="Goa", country_code="IN")
+        self.assertEqual(select_next_action(self.state).action, "assess_destination_feasibility")
+
+    def test_custom_destination_resolved(self):
+        self.add_travel_details()
+        self.state["custom_destination"] = CustomDestinationInput(destination=" GOA ", country_code="IN")
+        self.state["selected_destination"] = self.destination.model_copy(update={"estimated_budget_inr": 40000})
+        record_feasibility(self.state)
+        self.assertEqual(select_next_action(self.state).next_agent, "transport")
+
+    def test_earlier_active_batch_selection(self):
+        self.select_destination()
+        self.state["destination_recommendations"] = DestinationRecommendations(recommendations=[])
+        validate_destination_selection(self.state)
+
+    def test_invalid_dates_pause_without_failure(self):
+        self.add_travel_details()
+        self.state["travel_details"] = self.state["travel_details"].model_copy(update={"end_date": date(2027, 1, 12)})
+        update = supervisor_agent(self.state)
+        self.assertEqual(update["workflow"].status, "waiting_for_user")
+        self.assertNotIn("travel_details", update["workflow"].completed_stages)
 
     # Destination and routing safety tests
 
@@ -606,6 +681,7 @@ class TestAdvancedSupervisorRouting(unittest.TestCase):
         )
 
         self.state["selected_destination"] = destination
+        record_history(self.state, [destination])
 
         self.state["travel_details"] = TravelDetails(
             departure_city="Pune",

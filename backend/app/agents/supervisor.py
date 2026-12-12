@@ -16,7 +16,7 @@ from app.schemas.workflow import WorkflowStage, UserInputField, UserInputRequest
 from app.workflows.state import TravelState, TravelStateUpdate
 from app.schemas.planning import TravelDetails
 from app.agents.supervisor_prompt import SUPERVISOR_SYSTEM_PROMPT
-from app.schemas.destination import DestinationIdentity, DestinationExplorationState
+from app.schemas.destination import DestinationIdentity, normalize_destination_text
 
 
 
@@ -216,10 +216,10 @@ def get_missing_state_fields(state: TravelState, agent_name: SpecializedAgentNam
 
     required_fields = get_required_state_fields(agent_name)
 
-    return tuple(
-        field for field in required_fields
-        if not is_state_field_available(state, field)
-    )
+    missing = tuple(field for field in required_fields if not is_state_field_available(state, field))
+    if agent_name != "destination" and not has_feasible_destination(state):
+        missing += ("destination_feasibility",)
+    return missing
 
 
 def has_agent_output(state: TravelState, agent_name: SpecializedAgentName) -> bool:
@@ -332,18 +332,14 @@ def get_missing_travel_details(state: TravelState) -> tuple[UserInputField, ...]
 
 
 def get_missing_user_information(state: TravelState) -> tuple[UserInputField, ...]:
-    """Identify the next necessary user inputs without collecting them prematurely."""
-
-    recommendations = state.get("destination_recommendations")
-
-    if recommendations is None or not recommendations.recommendations:
+    if state.get("destination_recommendations") is None:
         return ()
-
-    if state.get("selected_destination") is None:
-        return ("selected_destination",)
-
-    return get_missing_travel_details(state)
-
+    if state.get("selected_destination") is None and state.get("custom_destination") is None:
+        return ("destination_action",)
+    try:
+        return get_missing_travel_details(state)
+    except (ValueError, OverflowError):
+        return ("start_date", "end_date")
 
 def create_agent_decision(agent_name: SpecializedAgentName, reason: str) -> SupervisorDecision:
     """Create a deterministic decision to execute a specialized agent."""
@@ -426,23 +422,38 @@ def is_current_approval(state: TravelState, now: datetime | None = None) -> bool
     return True
 
 
-def has_current_destination_feasibility(state: TravelState) -> bool:
-    """Determine whether the assessment matches the current trip details."""
+def matches_custom_destination(custom, identity: DestinationIdentity) -> bool:
+    return (
+        normalize_destination_text(custom.destination) == normalize_destination_text(identity.destination)
+        and (custom.country_code is None or custom.country_code == identity.country_code)
+        and (not custom.state or normalize_destination_text(custom.state) == normalize_destination_text(identity.state or ""))
+    )
 
+
+def has_current_destination_feasibility(state: TravelState) -> bool:
     assessment = state.get("destination_feasibility")
     selected = state.get("selected_destination")
+    custom = state.get("custom_destination")
     exploration = state.get("destination_exploration")
-
-    if assessment is None or selected is None or exploration is None:
+    if assessment is None or exploration is None or (selected is None and custom is None):
         return False
-
-    details = normalize_travel_details(state)
-
-    identity = DestinationIdentity.from_recommendation(selected)
-
+    try:
+        if get_missing_travel_details(state):
+            return False
+        details = normalize_travel_details(state)
+        validate_destination_selection(state)
+    except (ValueError, OverflowError):
+        return False
+    if selected is not None and selected.duration_days != state["planning_input"].duration_days:
+        return False
+    if selected is not None and assessment.destination.identity_key != DestinationIdentity.from_recommendation(selected).identity_key:
+        return False
+    if custom is not None and selected is not None and assessment.estimated_budget_inr is not None and Decimal(str(selected.estimated_budget_inr)) != assessment.estimated_budget_inr:
+        return False
+    if custom is not None and not matches_custom_destination(custom, assessment.destination):
+        return False
     return (
-        assessment.destination.identity_key == identity.identity_key
-        and assessment.input_revision == exploration.input_revision
+        assessment.input_revision == exploration.input_revision
         and assessment.planning_input == state["planning_input"]
         and assessment.departure_city == details.departure_city
         and assessment.departure_country_code == details.departure_country_code
@@ -450,6 +461,12 @@ def has_current_destination_feasibility(state: TravelState) -> bool:
         and assessment.start_date == details.start_date
         and assessment.end_date == details.end_date
     )
+
+
+def has_feasible_destination(state: TravelState) -> bool:
+    return (state.get("selected_destination") is not None
+            and has_current_destination_feasibility(state)
+            and state["destination_feasibility"].status == "preliminarily_feasible")
 
 def select_next_action(state: TravelState) -> SupervisorDecision:
     """Determine the next workflow operation using deterministic rules."""
@@ -497,37 +514,6 @@ def select_next_action(state: TravelState) -> SupervisorDecision:
     analysis = analyze_travel_state(state)
 
     # Step 1: Generate destination recommendations.
-    # if not analysis.has_destination_recommendations:
-    #     return create_agent_decision(
-    #         "destination",
-    #         "Destination recommendations have not been generated.",
-    #     )
-
-    # recommendations = state["destination_recommendations"].recommendations
-
-    # if not recommendations:
-    #     return create_failure_decision(
-    #         "destination_recommendation",
-    #         "No feasible destination recommendations were returned.",
-    #     )
-
-    # # Step 2: Request destination selection.
-    # selected_destination = state.get("selected_destination")
-
-    # if selected_destination is None:
-    #     return create_input_decision(
-    #         "destination_selection",
-    #         ("selected_destination",),
-    #         "The user must select a recommended destination.",
-    #     )
-
-    # if selected_destination not in recommendations:
-    #     return create_failure_decision(
-    #         "destination_selection",
-    #         "The selected destination is not in the current recommendations.",
-    #     )
-
-    # Step 1: Generate destination recommendations.
     recommendations = state.get("destination_recommendations")
 
     if recommendations is None:
@@ -548,10 +534,7 @@ def select_next_action(state: TravelState) -> SupervisorDecision:
             "Select a destination, explore more destinations, refine preferences, edit trip details or choose your own destination.",
         )
 
-    # if selected_destination is not None:
-    #     validate_destination_selection(state)
-    if selected_destination is not None and custom_destination is None:
-        validate_destination_selection(state)
+    validate_destination_selection(state)
 
     # Step 3: Collect necessary travel details.
     try:
@@ -569,6 +552,21 @@ def select_next_action(state: TravelState) -> SupervisorDecision:
             "travel_details",
             missing_fields,
             "Additional information is required for travel searches.",
+        )
+
+    if not has_current_destination_feasibility(state) or (
+        state["destination_feasibility"].status == "preliminarily_feasible"
+        and state.get("selected_destination") is None
+    ):
+        return SupervisorDecision(
+            action="assess_destination_feasibility",
+            next_stage="destination_feasibility",
+            reason="Assess destination feasibility using confirmed travel details.",
+        )
+    if not has_feasible_destination(state):
+        return create_input_decision(
+            "destination_feasibility", ("destination_feasibility",),
+            "Preliminary feasibility is not established. Review or revise the trip.",
         )
 
     # Step 4: Generate transportation options.
@@ -722,27 +720,25 @@ def generate_supervisor_explanation(decision: SupervisorDecision) -> str:
 
 
 def validate_destination_selection(state: TravelState) -> None:
-    """Validate the selected destination against current planning constraints."""
-
     selected = state.get("selected_destination")
-    recommendations = state.get("destination_recommendations")
-
-    if selected is None or recommendations is None:
-        raise ValueError("A valid destination selection is required.")
-
-    if selected not in recommendations.recommendations:
-        raise ValueError("Selected destination is not in the current recommendations.")
-
+    custom = state.get("custom_destination")
     planning_input = state["planning_input"]
-
-    if selected.duration_days != planning_input.duration_days:
+    if custom is not None:
+        if selected is None:
+            return
+        if not matches_custom_destination(custom, DestinationIdentity.from_recommendation(selected)):
+            raise ValueError("Resolved destination does not match the custom request.")
+    else:
+        exploration = state.get("destination_exploration")
+        if selected is None or exploration is None or not any(
+            batch.planning_input == planning_input and selected in batch.recommendations
+            for batch in exploration.active_history
+        ):
+            raise ValueError("Selected destination is not in the current recommendation history.")
+        if Decimal(str(selected.estimated_budget_inr)) > planning_input.budget:
+            raise ValueError("The selected destination exceeds the requested budget.")
+    if custom is None and selected.duration_days != planning_input.duration_days:
         raise ValueError("Destination duration does not match the requested duration.")
-
-    estimated_budget = Decimal(str(selected.estimated_budget_inr))
-
-    if estimated_budget > planning_input.budget:
-        raise ValueError("The selected destination exceeds the requested budget.")
-
 
 def validate_optimized_plan(state: TravelState) -> None:
     """Validate budget allocation and selected travel options."""
@@ -952,6 +948,8 @@ def validate_supervisor_decision(state: TravelState, decision: SupervisorDecisio
             return
 
         validate_destination_selection(state)
+        if not has_feasible_destination(state):
+            raise ValueError("Current destination feasibility is required.")
         validate_optimized_plan(state)
         validate_itinerary_consistency(state)
 
@@ -980,78 +978,52 @@ def update_workflow_metadata(workflow: WorkflowMetadata, **changes) -> WorkflowM
     return WorkflowMetadata.model_validate(data)
 
 def get_completed_planning_stages(state: TravelState) -> list[WorkflowStage]:
-    """Determine completed planning stages from available workflow evidence."""
-
-    completed: set[WorkflowStage] = {"initialization"}
-
-    recommendations = state.get("destination_recommendations")
-
-    if recommendations is not None and recommendations.recommendations:
-        completed.add("destination_recommendation")
-
-    # if state.get("selected_destination") is not None:
-    #     validate_destination_selection(state)
-    #     completed.add("destination_selection")
-
-    #     if not get_missing_travel_details(state):
-    #         completed.add("travel_details")
-
-
-
-    
-    if state.get("selected_destination") is not None:
+    completed = ["initialization"]
+    def result():
+        return [stage for stage in state["workflow"].planned_stages if stage in completed]
+    if state.get("destination_recommendations") is None:
+        return result()
+    completed.append("destination_recommendation")
+    try:
         validate_destination_selection(state)
-        completed.add("destination_selection")
-
-        if not get_missing_travel_details(state):
-            completed.add("travel_details")
-
-    elif state.get("custom_destination") is not None:
-        completed.add("destination_selection")
-
-        if not get_missing_travel_details(state):
-            completed.add("travel_details")
-
-    if has_current_destination_feasibility(state):
-        if (
-            state["destination_feasibility"].status
-            == "preliminarily_feasible"
-        ):
-            completed.add("destination_feasibility")
-
+    except ValueError:
+        return result()
+    completed.append("destination_selection")
+    try:
+        if get_missing_travel_details(state):
+            return result()
+    except (ValueError, OverflowError):
+        return result()
+    completed.append("travel_details")
+    if not has_feasible_destination(state):
+        return result()
+    completed.append("destination_feasibility")
     transport = state.get("transport_recommendations")
-
-    if transport is not None and transport.options:
-        completed.add("transport_search")
-
+    if transport is None or not transport.options:
+        return result()
+    completed.append("transport_search")
     accommodation = state.get("accommodation_recommendations")
-
-    if accommodation is not None and accommodation.options:
-        completed.add("accommodation_search")
-
+    if accommodation is None or not accommodation.options:
+        return result()
+    completed.append("accommodation_search")
     research = state.get("research")
-
-    if research is not None and research.status in ("partial", "completed"):
-        completed.add("research")
-
-    if state.get("budget_allocation") is not None:
-        validate_optimized_plan(state)
-        completed.add("budget_optimization")
-
-    if state.get("itinerary") is not None:
-        validate_itinerary_consistency(state)
-        completed.add("itinerary_generation")
-
-    if state.get("plan_hash"):
-        completed.add("plan_consolidation")
-
+    if research is None or research.status not in ("partial", "completed"):
+        return result()
+    completed.append("research")
+    if state.get("budget_allocation") is None:
+        return result()
+    validate_optimized_plan(state)
+    completed.append("budget_optimization")
+    if state.get("itinerary") is None:
+        return result()
+    validate_itinerary_consistency(state)
+    completed.append("itinerary_generation")
+    if not state.get("plan_hash") or research.has_critical_unverified_findings or research.has_conflicting_information:
+        return result()
+    completed.append("plan_consolidation")
     if is_current_approval(state):
-        completed.add("human_approval")
-
-    return [
-        stage for stage in state["workflow"].planned_stages
-        if stage in completed
-    ]
+        completed.append("human_approval")
+    return result()
 
 def build_failure_update(state: TravelState, decision: SupervisorDecision, now: datetime) -> TravelStateUpdate:
     """Prepare a validated update for an unsuccessful planning workflow."""
@@ -1115,15 +1087,6 @@ def supervisor_agent(state: TravelState) -> TravelStateUpdate:
             raise ValueError("Booking operations are outside the planning supervisor.")
 
         # Normalize dates only after destination selection.
-        # if working_state.get("selected_destination") is not None:
-        #     try:
-        #         working_state["travel_details"] = normalize_travel_details(working_state)
-
-        #     except (ValueError, OverflowError):
-        #         pass
-
-
-        # Normalize dates only after destination selection.
         if (
             working_state.get("selected_destination") is not None
             or working_state.get("custom_destination") is not None
@@ -1145,6 +1108,19 @@ def supervisor_agent(state: TravelState) -> TravelStateUpdate:
         if decision.action == "fail":
             return build_failure_update(working_state, decision, now)
 
+        invalidated: TravelStateUpdate = {}
+        if decision.action == "assess_destination_feasibility":
+            invalidated = {
+                "destination_feasibility": None,
+                "transport_recommendations": None, "selected_transport": [],
+                "accommodation_recommendations": None, "selected_accommodation": [],
+                "research": None, "budget_allocation": None, "itinerary": None,
+                "plan_hash": None, "approval": None,
+                "plan_version": working_state.get("plan_version", 1) + 1,
+            }
+            if working_state.get("custom_destination") is not None:
+                invalidated["selected_destination"] = None
+            working_state.update(invalidated)
         completed_stages = get_completed_planning_stages(working_state)
 
         changes = {
@@ -1190,6 +1166,7 @@ def supervisor_agent(state: TravelState) -> TravelStateUpdate:
         updated_workflow = update_workflow_metadata(workflow, **changes)
 
         return {
+            **invalidated,
             "workflow": updated_workflow,
             "travel_details": working_state["travel_details"],
             "supervisor_decision": decision,
