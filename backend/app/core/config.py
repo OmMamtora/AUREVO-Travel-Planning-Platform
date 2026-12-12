@@ -51,10 +51,18 @@ class Settings(BaseSettings):
     DESTINATION_MAX_PREFERRED_BUDGET_UTILIZATION: float = Field(default=0.95, ge=0, le=1)
     DESTINATION_GENERATION_COOLDOWN_SECONDS: int = Field(default=5, ge=0)
 
+    # Geographical Location Configuration
+    GEONAMES_USERNAME: str | None = None
+    GEONAMES_BASE_URL: str =  "https://secure.geonames.org"
+    GEONAMES_TIMEOUT: int = Field(default=10, gt=0)
+    GEONAMES_SEARCH_LIMIT: int = Field(default=8, ge=1, le=20,)
+
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+
     )
 
     @property

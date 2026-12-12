@@ -163,7 +163,9 @@
   color: var(--text);
   font-size: 14px;
   outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .plan-form-group input:focus {
@@ -414,49 +416,1095 @@
 }
 
 /* Immersive destination discovery */
-.plan-trip-layout:has(.aurevo-discovery) { max-width: 1380px; grid-template-columns: minmax(0,1fr); gap: 0; padding-top: 42px; }
-.plan-trip-layout:has(.aurevo-discovery) > .plan-trip-intro { display: none; }
-.aurevo-discovery { min-width: 0; }
-.aurevo-discovery .plan-form-heading h2 { font-family: Georgia, serif; font-size: clamp(32px,4vw,52px); }
-.aurevo-destination-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
-.aurevo-destination-card { overflow:hidden; border:1px solid var(--border); border-radius:20px; background:var(--surface); transition:transform .25s,box-shadow .25s; }
-.aurevo-destination-card:hover { transform:translateY(-4px); box-shadow:0 15px 35px #193f3215; }
-.aurevo-photo { position:relative; isolation:isolate; overflow:hidden; aspect-ratio: 16/10; background:linear-gradient(145deg,#193f32,#719481); color:white; }
-.aurevo-photo img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2; transition:transform .5s; }
-.aurevo-destination-card:hover img { transform:scale(1.045); }
-.aurevo-photo::after { content:""; position:absolute; inset:0; background:linear-gradient(transparent 25%,#102b23c9); z-index:-1; }
-.aurevo-photo-title { position:absolute; bottom:22px; left:22px; right:22px; display:grid; gap:5px; }
-.aurevo-photo-title span { font-size:12px; letter-spacing:2px; text-transform:uppercase; }
-.aurevo-photo-title strong { font: 500 clamp(25px,4vw,48px)/1.1 Georgia,serif; overflow-wrap:anywhere; }
-.aurevo-photo-credit { position:absolute; top:12px; left:12px; color:white; background:#193f32c9; padding:5px 9px; border-radius:20px; font-size:10px; text-decoration:none; }
-.aurevo-card-body { padding:22px; display:grid; gap:8px; }
-.aurevo-card-body h3 { font:500 27px Georgia,serif; color:var(--primary-dark); }
-.aurevo-card-body button { margin-top:12px; }
-.aurevo-muted { color:var(--muted); font-size:13px; line-height:1.6; }
-.aurevo-price { color:var(--primary); font-size:25px; font-weight:600; margin-top:8px; }
-.aurevo-preview { position:fixed; inset:0; margin:auto; width:min(900px,94vw); max-height:92dvh; padding:0; border:0; border-radius:24px; background:var(--surface); color:var(--text); overflow:auto; box-shadow:0 30px 100px #0005; }
-.aurevo-preview::backdrop { background:#102b23b8; backdrop-filter:blur(5px); }
-.aurevo-preview[open] { animation:aurevo-enter .25s ease-out; }
-@keyframes aurevo-enter { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
-.aurevo-preview-hero { position:relative; }
-.aurevo-preview-hero .aurevo-photo { aspect-ratio:  2.5/1; min-height:210px; }
-.aurevo-close { position:absolute; top:14px; right:14px; border:0; border-radius:50%; width:42px; height:42px; background:white; color:#193f32; font-size:26px; cursor:pointer; }
-.aurevo-preview-body { padding:clamp(20px,5vw,48px); display:grid; gap:18px; }
-.aurevo-preview-body h2 { font:500 clamp(32px,5vw,54px)/1.1 Georgia,serif; color:var(--primary-dark); }
-.aurevo-preview-body h3 { font:500 24px Georgia,serif; color:var(--primary-dark); margin-top:10px; }
-.aurevo-budget-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; border-top:1px solid var(--border); padding-top:22px; }
-.aurevo-budget-grid div { display:grid; gap:8px; }
-.aurevo-budget-grid small { color:var(--muted); }
-.aurevo-budget-grid strong { color:var(--primary); font-size:clamp(20px,4vw,32px); }
-.aurevo-budget-meter { width:100%; height:10px; border:0; border-radius:20px; overflow:hidden; accent-color:#245c48; background:#e5ede3; }
-.aurevo-budget-meter::-webkit-progress-bar { background:#e5ede3; }
-.aurevo-budget-meter::-webkit-progress-value { background:#245c48; }
-.aurevo-reason { line-height:1.8; color:var(--muted); }
-.aurevo-experiences { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
-.aurevo-experiences div { display:grid; gap:12px; padding:18px; background:#e5ede3; color:#193f32; border-radius:14px; overflow-wrap:anywhere; }
-.aurevo-experiences span { font-size:24px; }
-.aurevo-back { background:none; border:0; color:var(--primary); cursor:pointer; padding:10px; }
-.aurevo-discovery button:focus-visible, .aurevo-preview a:focus-visible { outline:3px solid #719481; outline-offset:3px; }
-@media(max-width:1000px) { .aurevo-destination-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media(max-width:600px) { .aurevo-destination-grid { grid-template-columns:1fr; } .aurevo-experiences { grid-template-columns:1fr; } .aurevo-preview { width:96vw; max-height:94dvh; } }
-@media(prefers-reduced-motion:reduce) { .aurevo-preview[open] { animation:none; } .aurevo-destination-card,.aurevo-photo img { transition:none; } }
+.plan-trip-layout:has(.aurevo-discovery) {
+  max-width: 1380px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding-top: 42px;
+}
+
+.plan-trip-layout:has(.aurevo-discovery) > .plan-trip-intro {
+  display: none;
+}
+
+.aurevo-discovery {
+  min-width: 0;
+}
+
+.aurevo-discovery .plan-form-heading h2 {
+  font-family: Georgia, serif;
+  font-size: clamp(32px, 4vw, 52px);
+}
+
+.aurevo-destination-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.aurevo-destination-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  transition:
+    transform 0.25s,
+    box-shadow 0.25s;
+}
+
+.aurevo-destination-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 15px 35px #193f3215;
+}
+
+.aurevo-photo {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 16/10;
+  background: linear-gradient(145deg, #193f32, #719481);
+  color: white;
+}
+
+.aurevo-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+  transition: transform 0.5s;
+}
+
+.aurevo-destination-card:hover img {
+  transform: scale(1.045);
+}
+
+.aurevo-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 25%, #102b23c9);
+  z-index: -1;
+}
+
+.aurevo-photo-title {
+  position: absolute;
+  bottom: 22px;
+  left: 22px;
+  right: 22px;
+  display: grid;
+  gap: 5px;
+}
+
+.aurevo-photo-title span {
+  font-size: 12px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.aurevo-photo-title strong {
+  font:
+    500 clamp(25px, 4vw, 48px)/1.1 Georgia,
+    serif;
+  overflow-wrap: anywhere;
+}
+
+.aurevo-photo-credit {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  color: white;
+  background: #193f32c9;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  text-decoration: none;
+}
+
+.aurevo-card-body {
+  padding: 22px;
+  display: grid;
+  gap: 8px;
+}
+
+.aurevo-card-body h3 {
+  font:
+    500 27px Georgia,
+    serif;
+  color: var(--primary-dark);
+}
+
+.aurevo-card-body button {
+  margin-top: 12px;
+}
+
+.aurevo-muted {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.aurevo-price {
+  color: var(--primary);
+  font-size: 25px;
+  font-weight: 600;
+  margin-top: 8px;
+}
+
+.aurevo-preview {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(900px, 94vw);
+  max-height: 92dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--text);
+  overflow: auto;
+  box-shadow: 0 30px 100px #0005;
+}
+
+.aurevo-preview::backdrop {
+  background: #102b23b8;
+  backdrop-filter: blur(5px);
+}
+
+.aurevo-preview[open] {
+  animation: aurevo-enter 0.25s ease-out;
+}
+
+@keyframes aurevo-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.aurevo-preview-hero {
+  position: relative;
+}
+
+.aurevo-preview-hero .aurevo-photo {
+  aspect-ratio: 2.5/1;
+  min-height: 210px;
+}
+
+.aurevo-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  border: 0;
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  background: white;
+  color: #193f32;
+  font-size: 26px;
+  cursor: pointer;
+}
+
+.aurevo-preview-body {
+  padding: clamp(20px, 5vw, 48px);
+  display: grid;
+  gap: 18px;
+}
+
+.aurevo-preview-body h2 {
+  font:
+    500 clamp(32px, 5vw, 54px)/1.1 Georgia,
+    serif;
+  color: var(--primary-dark);
+}
+
+.aurevo-preview-body h3 {
+  font:
+    500 24px Georgia,
+    serif;
+  color: var(--primary-dark);
+  margin-top: 10px;
+}
+
+.aurevo-budget-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 22px;
+}
+
+.aurevo-budget-grid div {
+  display: grid;
+  gap: 8px;
+}
+
+.aurevo-budget-grid small {
+  color: var(--muted);
+}
+
+.aurevo-budget-grid strong {
+  color: var(--primary);
+  font-size: clamp(20px, 4vw, 32px);
+}
+
+.aurevo-budget-meter {
+  width: 100%;
+  height: 10px;
+  border: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  accent-color: #245c48;
+  background: #e5ede3;
+}
+
+.aurevo-budget-meter::-webkit-progress-bar {
+  background: #e5ede3;
+}
+
+.aurevo-budget-meter::-webkit-progress-value {
+  background: #245c48;
+}
+
+.aurevo-reason {
+  line-height: 1.8;
+  color: var(--muted);
+}
+
+.aurevo-experiences {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.aurevo-experiences div {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  background: #e5ede3;
+  color: #193f32;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+
+.aurevo-experiences span {
+  font-size: 24px;
+}
+
+.aurevo-back {
+  background: none;
+  border: 0;
+  color: var(--primary);
+  cursor: pointer;
+  padding: 10px;
+}
+
+.aurevo-discovery button:focus-visible,
+.aurevo-preview a:focus-visible {
+  outline: 3px solid #719481;
+  outline-offset: 3px;
+}
+
+@media (max-width: 1000px) {
+  .aurevo-destination-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .aurevo-destination-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .aurevo-experiences {
+    grid-template-columns: 1fr;
+  }
+
+  .aurevo-preview {
+    width: 96vw;
+    max-height: 94dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurevo-preview[open] {
+    animation: none;
+  }
+
+  .aurevo-destination-card,
+  .aurevo-photo img {
+    transition: none;
+  }
+}
+
+/* ==================================================
+   Premium Travel Details — Step 12.6
+   ================================================== */
+
+.aurevo-travel-details {
+  min-width: 0;
+}
+
+.aurevo-travel-details .plan-form-heading h2 {
+  font-family: Georgia, serif;
+  font-size: clamp(32px, 4vw, 46px);
+  line-height: 1.15;
+  color: var(--primary-dark);
+}
+
+/* Selected destination */
+
+.aurevo-selected-destination {
+  border: 1px solid var(--border, #dce7da);
+  border-radius: 18px;
+  overflow: hidden;
+  margin-bottom: 35px;
+}
+
+.aurevo-selected-destination .aurevo-photo {
+  aspect-ratio: 2 / 1;
+}
+
+/* Trip summary */
+
+.aurevo-trip-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 22px;
+  gap: 20px;
+  background: var(--background);
+}
+
+.aurevo-trip-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.aurevo-trip-summary small {
+  color: var(--muted, #68776e);
+  font-size: 12px;
+}
+
+.aurevo-trip-summary strong {
+  color: var(--primary-dark);
+  font-size: 24px;
+  font-weight: 500;
+}
+
+/* Travel details sections */
+
+.aurevo-section-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 30px 0 24px;
+}
+
+.aurevo-section-heading > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #e5ede3;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.aurevo-section-heading h3 {
+  font-family: Georgia, serif;
+  color: var(--primary-dark);
+  font-size: 21px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+.aurevo-section-heading p {
+  color: var(--muted, #68776e);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Departure and return dates */
+
+.aurevo-date-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.aurevo-date-grid input {
+  min-width: 0;
+  width: 100%;
+}
+
+.aurevo-date-grid input[readonly] {
+  background: #edf2eb;
+  color: var(--primary);
+  cursor: default;
+}
+
+/* Traveller counter */
+
+.aurevo-traveller-counter {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  gap: 12px;
+  align-items: center;
+}
+
+.aurevo-traveller-counter button {
+  height: 48px;
+  border: 1px solid var(--border, #dce7da);
+  border-radius: 12px;
+  background: var(--background);
+  color: var(--primary);
+  font-size: 24px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.aurevo-traveller-counter button:hover:not(:disabled) {
+  background: #e5ede3;
+}
+
+.aurevo-traveller-counter button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.aurevo-traveller-counter input {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  font-size: 18px;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.aurevo-traveller-counter input::-webkit-inner-spin-button,
+.aurevo-traveller-counter input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Assessment information */
+
+.aurevo-assessment-note {
+  background: #edf2eb;
+  border: 1px solid #dce7da;
+  border-radius: 14px;
+  padding: 20px;
+  margin-top: 25px;
+}
+
+.aurevo-assessment-note strong {
+  display: block;
+  color: var(--primary-dark);
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.aurevo-assessment-note p {
+  color: var(--muted, #68776e);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+/* Accessibility */
+
+.aurevo-details-form button:focus-visible {
+  outline: 3px solid var(--sage, #a8bda9);
+  outline-offset: 3px;
+}
+
+.aurevo-details-form input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Responsive layout */
+
+@media (max-width: 600px) {
+  .aurevo-date-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .aurevo-trip-summary {
+    padding: 18px;
+    gap: 12px;
+  }
+
+  .aurevo-trip-summary strong {
+    font-size: 20px;
+  }
+
+  .aurevo-section-heading h3 {
+    font-size: 19px;
+  }
+
+  .aurevo-traveller-counter {
+    grid-template-columns: 42px minmax(0, 1fr) 42px;
+    gap: 8px;
+  }
+
+  .aurevo-assessment-note {
+    padding: 16px;
+  }
+}
+
+/* ==================================================
+   AUREVO — Premium AI Travel Concierge
+   ================================================== */
+
+.plan-trip-layout:has(.aurevo-planning-workspace) {
+  max-width: 1320px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 36px 30px 64px;
+}
+
+.plan-trip-layout:has(.aurevo-planning-workspace) > .plan-trip-intro {
+  display: none;
+}
+
+.aurevo-planning-workspace {
+  width: 100%;
+  min-width: 0;
+  --concierge-gold: #b69a68;
+}
+
+/* Journey progress */
+
+.aurevo-planning-progress {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-bottom: 28px;
+  padding: 24px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+
+.aurevo-progress-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.aurevo-progress-step:not(:last-child)::after {
+  position: absolute;
+  top: 17px;
+  left: calc(50% + 23px);
+  width: calc(100% - 46px);
+  height: 1px;
+  background: var(--border);
+  content: "";
+}
+
+.aurevo-progress-step.completed::after {
+  background: var(--sage);
+}
+
+.aurevo-progress-number {
+  display: grid;
+  width: 35px;
+  height: 35px;
+  place-items: center;
+  border-radius: 50%;
+  background: #edf1eb;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.aurevo-progress-step.completed .aurevo-progress-number,
+.aurevo-progress-step.active .aurevo-progress-number {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.aurevo-progress-step.active .aurevo-progress-number {
+  box-shadow: 0 0 0 5px #e5ede3;
+}
+
+.aurevo-progress-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.aurevo-progress-step.active .aurevo-progress-label,
+.aurevo-progress-step.completed .aurevo-progress-label {
+  color: var(--primary-dark);
+  font-weight: 600;
+}
+
+/* Workspace layout */
+
+.aurevo-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(290px, 0.85fr) minmax(0, 1.5fr);
+  align-items: start;
+  gap: 28px;
+}
+
+/* Editorial sidebar */
+
+.aurevo-journey-sidebar {
+  position: sticky;
+  top: 24px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 12px 40px rgba(25, 63, 50, 0.04);
+}
+
+.aurevo-sidebar-heading {
+  padding: 22px 24px;
+}
+
+.aurevo-journey-sidebar .aurevo-photo {
+  aspect-ratio: 4 / 3;
+}
+
+.aurevo-journey-sidebar .aurevo-photo-title strong {
+  font-size: clamp(28px, 3.5vw, 44px);
+}
+
+.aurevo-sidebar-body {
+  display: grid;
+  gap: 22px;
+  padding: 26px;
+}
+
+.aurevo-sidebar-budget {
+  display: grid;
+  gap: 8px;
+}
+
+.aurevo-sidebar-budget > span,
+.aurevo-sidebar-facts span,
+.aurevo-per-traveller > span,
+.aurevo-sidebar-dates > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.aurevo-sidebar-budget > strong {
+  color: var(--primary-dark);
+  font-size: clamp(30px, 4vw, 38px);
+  font-weight: 500;
+  letter-spacing: -1.5px;
+}
+
+.aurevo-sidebar-budget > p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.aurevo-sidebar-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.aurevo-sidebar-facts > div,
+.aurevo-per-traveller,
+.aurevo-sidebar-dates {
+  display: grid;
+  gap: 8px;
+}
+
+.aurevo-sidebar-facts strong,
+.aurevo-per-traveller strong {
+  color: var(--primary-dark);
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.aurevo-sidebar-dates strong {
+  color: var(--primary-dark);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+/* AI Concierge panel */
+
+.aurevo-intelligence {
+  display: grid;
+  gap: 16px;
+  padding: 22px;
+  border-radius: 16px;
+  background: var(--primary-dark);
+  color: #ffffff;
+}
+
+.aurevo-intelligence-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.aurevo-intelligence-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid rgba(182, 154, 104, 0.35);
+  border-radius: 50%;
+  background: rgba(182, 154, 104, 0.1);
+  color: var(--concierge-gold);
+  font-size: 20px;
+}
+
+.aurevo-intelligence-heading strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.aurevo-intelligence-heading small {
+  display: block;
+  margin-top: 5px;
+  color: #b8cbbb;
+  font-size: 11px;
+}
+
+.aurevo-intelligence > p {
+  color: #d9e5dc;
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+/* Main form */
+
+.aurevo-workspace-grid .aurevo-travel-details {
+  min-width: 0;
+  padding: 36px;
+}
+
+.aurevo-travel-details .plan-form-heading {
+  margin-bottom: 26px;
+}
+
+.aurevo-travel-details .plan-form-heading h2 {
+  margin: 14px 0;
+  color: var(--primary-dark);
+  font-family: Georgia, serif;
+  font-size: clamp(30px, 3.5vw, 44px);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -1px;
+}
+
+.aurevo-form-section {
+  padding: 24px 0;
+  border-top: 1px solid var(--border);
+}
+
+.aurevo-form-section .aurevo-section-heading {
+  align-items: center;
+  margin: 0 0 22px;
+}
+
+.aurevo-form-section .aurevo-section-heading h3 {
+  margin: 0 0 5px;
+  font-size: 21px;
+}
+
+.aurevo-form-section .aurevo-section-heading p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.aurevo-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.aurevo-field-grid .plan-form-group {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.aurevo-field-grid label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.aurevo-field-grid input,
+.aurevo-field-grid select {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  box-sizing: border-box;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  background: #fafbf8;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.aurevo-field-grid select {
+  cursor: pointer;
+}
+
+.aurevo-field-grid input:focus,
+.aurevo-field-grid select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(36, 92, 72, 0.08);
+}
+
+.aurevo-field-grid select:disabled,
+.aurevo-field-grid input:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.aurevo-field-grid .aurevo-readonly-field {
+  background: #edf2eb;
+  color: var(--primary);
+  cursor: default;
+}
+
+.aurevo-field-hint {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* Traveller selection */
+
+.aurevo-traveller-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fafbf8;
+}
+
+.aurevo-traveller-row label {
+  color: var(--primary-dark);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.aurevo-traveller-row p {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.aurevo-traveller-row .aurevo-traveller-counter {
+  grid-template-columns: 36px 48px 36px;
+  gap: 6px;
+}
+
+.aurevo-traveller-row .aurevo-traveller-counter button {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface);
+  font-size: 20px;
+}
+
+.aurevo-traveller-row .aurevo-traveller-counter button:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: #e5ede3;
+}
+
+.aurevo-traveller-row .aurevo-traveller-counter input {
+  height: 38px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--primary-dark);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+/* Primary assessment action */
+
+.aurevo-concierge-actions {
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.aurevo-assess-button {
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 12px;
+  background: var(--primary);
+  font-size: 14px;
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+
+.aurevo-assess-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: var(--primary-dark);
+}
+
+.aurevo-assess-button > span:first-child {
+  color: #e1cc9e;
+  font-size: 18px;
+}
+
+.aurevo-action-caption {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.aurevo-workspace-back {
+  display: block;
+  margin-top: 24px;
+  color: var(--primary);
+  font-size: 12px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.aurevo-workspace-back:hover {
+  text-decoration: underline;
+}
+
+/* Keyboard accessibility */
+
+.aurevo-planning-workspace button:focus-visible,
+.aurevo-planning-workspace a:focus-visible,
+.aurevo-planning-workspace input:focus-visible,
+.aurevo-planning-workspace select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+/* Tablet layout */
+
+@media (max-width: 1000px) {
+  .aurevo-workspace-grid {
+    grid-template-columns: minmax(250px, 0.9fr) minmax(0, 1.4fr);
+    gap: 20px;
+  }
+
+  .aurevo-sidebar-body {
+    padding: 20px;
+  }
+
+  .aurevo-workspace-grid .aurevo-travel-details {
+    padding: 26px;
+  }
+}
+
+@media (max-width: 850px) {
+  .aurevo-workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aurevo-journey-sidebar {
+    position: static;
+  }
+
+  .aurevo-journey-sidebar .aurevo-photo {
+    aspect-ratio: 16 / 7;
+  }
+}
+
+/* Mobile layout */
+
+@media (max-width: 600px) {
+  .plan-trip-layout:has(.aurevo-planning-workspace) {
+    padding: 24px 16px 40px;
+  }
+
+  .aurevo-planning-progress {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 22px;
+    margin-bottom: 20px;
+    padding: 20px 10px;
+  }
+
+  .aurevo-progress-step::after {
+    display: none;
+  }
+
+  .aurevo-progress-label {
+    font-size: 10px;
+  }
+
+  .aurevo-workspace-grid {
+    gap: 18px;
+  }
+
+  .aurevo-workspace-grid .aurevo-travel-details {
+    padding: 24px 18px;
+  }
+
+  .aurevo-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aurevo-traveller-row {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .aurevo-form-section {
+    padding: 20px 0;
+  }
+
+  .aurevo-sidebar-body {
+    gap: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurevo-planning-workspace * {
+    transition: none;
+  }
+
+  .aurevo-assess-button:hover:not(:disabled) {
+    transform: none;
+  }
+}

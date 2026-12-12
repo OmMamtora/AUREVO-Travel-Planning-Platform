@@ -1,3 +1,4 @@
+import JourneyCoverPhoto from "./JourneyCoverPhoto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -17,7 +18,39 @@ type Trip = {
   duration_days: number;
   budget: number | null;
   status: string;
+  destination_country_code?: string | null;
+  destination_country?: string | null;
+  destination_state?: string | null;
+  feasibility_status?: string | null;
+  current_stage?: string | null;
+  travel_details?: {
+    departure_city?: string | null;
+    departure_country_code?: string | null;
+    start_date?: string | null;
+    end_date?: string | null;
+    travellers?: number | null;
+  } | null;
 };
+
+function countryName(code?: string | null) {
+  return code ? new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code : "";
+}
+
+function Flag({ code }: { code?: string | null }) {
+  if (!code || !/^[A-Z]{2}$/i.test(code)) return null;
+  return <img src={`https://flagcdn.com/w40/${code.toLowerCase()}.png`} alt={code} width={22} style={{ display: "inline-block", verticalAlign: "middle", marginRight: 6 }} />;
+}
+
+function dateLabel(date?: string | null) {
+  return date ? new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "Not set";
+}
+
+function journeyAction(journey: Trip) {
+  if (journey.feasibility_status === "potentially_infeasible") return "Review journey";
+  if (journey.current_stage === "travel_details") return "Complete travel details";
+  if (journey.status === "pending" || !journey.current_stage || journey.current_stage === "destination_selection") return "Explore destinations";
+  return "Continue planning";
+}
 
 export default async function DashboardPage() {
   const cookieStore = await cookies();
@@ -328,6 +361,7 @@ export default async function DashboardPage() {
                 {journeys.map((journey) => (
                     <article className="dashboard-journey-card" key={journey.id} >
                     <div className="dashboard-journey-image dashboard-journey-cover">
+                        <JourneyCoverPhoto destination={journey.title ?? journey.destination ?? ""} country={journey.destination_country} />
                         <span className="dashboard-journey-status">
                             {journey.status === "pending"
                                 ? "Awaiting AI planning"
@@ -344,42 +378,33 @@ export default async function DashboardPage() {
                     </div>
 
                     <div className="dashboard-journey-details">
-                        <p className="dashboard-journey-label">
-                        YOUR JOURNEY
-                        </p>
-
-                        <h3>
-                            {journey.title ?? "Your next adventure"}
-                        </h3>
-
-                        <div className="dashboard-journey-meta">
-
-                        <span>
-                            ◎ {journey.destination ?? "To be discovered"}
-                        </span>
-
-                        <span>
-                            ◷ {journey.duration_days}{" "}
-                            {journey.duration_days === 1
-                            ? "day"
-                            : "days"}
-                        </span>
-
-                        <span>
-                            {journey.budget !== null
-                            ? `₹${journey.budget.toLocaleString("en-IN")}`
-                            : "Budget not specified"}
-                        </span>
-
-                        </div>
-
-                        <span className="dashboard-journey-unavailable">
-                            {journey.status === "pending"
-                                ? "Awaiting AI recommendations"
-                                : "Journey details coming soon"}
-                        </span>
-                    </div>
-                </article>
+  <p className="dashboard-journey-label">YOUR JOURNEY</p>
+  <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 10, alignItems: "center", margin: "16px 0" }}>
+    <div><small>FROM</small><div><Flag code={journey.travel_details?.departure_country_code} /><strong>{journey.travel_details?.departure_city ?? "Not set"}</strong></div><small>{countryName(journey.travel_details?.departure_country_code)}</small></div>
+    <span aria-hidden="true">→</span>
+    <div style={{ textAlign: "right" }}><small>TO</small><div><Flag code={journey.destination_country_code} /><strong>{journey.destination ?? "Not selected"}</strong></div><small>{journey.destination_country ?? countryName(journey.destination_country_code)}</small></div>
+  </div>
+  <div className="dashboard-journey-meta" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+    <div><small>Budget</small><div><strong>{journey.budget == null ? "Not set" : `₹${Number(journey.budget).toLocaleString("en-IN")}`}</strong></div></div>
+    <div><small>Duration</small><div><strong>{journey.duration_days} {journey.duration_days === 1 ? "day" : "days"}</strong></div></div>
+    <div><small>Travellers</small><div><strong>{journey.travel_details?.travellers ?? "Not set"}</strong></div></div>
+  </div>
+  <p style={{ fontSize: 13, marginTop: 16 }}>Travel dates: {dateLabel(journey.travel_details?.start_date)} — {dateLabel(journey.travel_details?.end_date)}</p>
+  <span className="dashboard-journey-unavailable">{journey.feasibility_status === "potentially_infeasible" ? "Review required" : journey.feasibility_status === "preliminarily_feasible" ? "Preliminarily feasible" : "Assessment pending"}</span>
+  <div className="dashboard-card-actions">
+    {journey.travel_details?.departure_country_code && journey.destination_country_code && (
+      <p className="dashboard-trip-kind">{journey.travel_details.departure_country_code.toUpperCase() === journey.destination_country_code.toUpperCase() ? "Domestic journey" : "International journey"}</p>
+    )}
+    <Link className="dashboard-card-primary" href={`/plan-trip?trip_id=${encodeURIComponent(journey.id)}`}>{journeyAction(journey)} →</Link>
+    <details className="dashboard-card-view">
+      <summary>View journey details</summary>
+      <p>Destination: {[journey.destination, journey.destination_state, journey.destination_country].filter(Boolean).join(", ") || "Not selected"}</p>
+      <p>Planning stage: {journey.current_stage?.replaceAll("_", " ") ?? "Not started"}</p>
+      <p>Budget per traveller: {journey.budget != null && journey.travel_details?.travellers ? `₹${(journey.budget / journey.travel_details.travellers).toLocaleString("en-IN", { maximumFractionDigits: 0 })}` : "Not set"}</p>
+    </details>
+  </div>
+</div>
+</article>
             ))}
         </div>
 

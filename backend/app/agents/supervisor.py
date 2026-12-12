@@ -279,8 +279,38 @@ def analyze_travel_state(state: TravelState) -> TravelStateAnalysis:
         agent_readiness=readiness,
     )
 
+# def normalize_travel_details(state: TravelState) -> TravelDetails:
+#     """Derive travel dates when possible and validate trip duration."""
+
+#     details = state["travel_details"]
+#     duration = state["planning_input"].duration_days
+
+#     start_date = details.start_date
+#     end_date = details.end_date
+
+#     if start_date is not None and end_date is None:
+#         end_date = start_date + timedelta(days=duration - 1)
+
+#     elif end_date is not None and start_date is None:
+#         start_date = end_date - timedelta(days=duration - 1)
+
+#     if start_date is not None and end_date is not None:
+#         actual_duration = (end_date - start_date).days + 1
+
+#         if actual_duration != duration:
+#             raise ValueError("Travel dates do not match the requested duration.")
+
+#     return TravelDetails(
+#         departure_city=details.departure_city,
+#         departure_country_code=details.departure_country_code,
+#         start_date=start_date,
+#         end_date=end_date,
+#         travellers=details.travellers,
+#     )
+
+
 def normalize_travel_details(state: TravelState) -> TravelDetails:
-    """Derive travel dates when possible and validate trip duration."""
+    """Derive travel dates while preserving existing travel details."""
 
     details = state["travel_details"]
     duration = state["planning_input"].duration_days
@@ -300,13 +330,15 @@ def normalize_travel_details(state: TravelState) -> TravelDetails:
         if actual_duration != duration:
             raise ValueError("Travel dates do not match the requested duration.")
 
-    return TravelDetails(
-        departure_city=details.departure_city,
-        departure_country_code=details.departure_country_code,
-        start_date=start_date,
-        end_date=end_date,
-        travellers=details.travellers,
-    )
+    normalized_data = details.model_dump()
+
+    normalized_data.update({
+        "start_date": start_date,
+        "end_date": end_date,
+    })
+
+    return TravelDetails.model_validate(normalized_data)
+
 
 
 def get_missing_travel_details(state: TravelState) -> tuple[UserInputField, ...]:

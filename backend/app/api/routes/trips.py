@@ -13,6 +13,8 @@ from app.models.user import User
 from app.models.trip import Trip
 
 from app.schemas.trip import TripCreate, TripResponse, TravelDetailsSubmission
+
+from app.integrations.location.geonames import InvalidLocationError, LocationServiceError, validate_city_country
 from app.schemas.planning import TravelDetails
 from app.schemas.destination import DestinationRecommendations,DestinationUserAction
 from app.schemas.workflow import UserInputRequest
@@ -28,6 +30,7 @@ from app.agents.supervisor import (
 from app.workflows.state import TravelState,initialize_travel_state
 
 from app.workflows.destination_actions import DestinationActionError,process_destination_action
+
 
 
 
@@ -308,7 +311,24 @@ def create_trip(trip_data: TripCreate,db: Session = Depends(get_db),current_user
 @router.get("/",response_model=list[TripResponse],)
 def get_trips(db: Session = Depends(get_db),current_user: User = Depends(get_current_user),):
 
-    return (db.query(Trip).filter(Trip.user_id == current_user.id).all())
+    trips = db.query(Trip).filter(Trip.user_id == current_user.id).all()
+    summaries = []
+    for trip in trips:
+        summary = TripResponse.model_validate(trip)
+        if trip.planning_state is not None:
+            state = load_travel_state(trip)
+            destination = state.get("selected_destination") or state.get("custom_destination")
+            assessment = state.get("destination_feasibility")
+            summary = summary.model_copy(update={
+                "travel_details": state["travel_details"],
+                "destination_country_code": getattr(destination, "country_code", None),
+                "destination_country": getattr(destination, "country", None),
+                "destination_state": getattr(destination, "state", None),
+                "current_stage": state["workflow"].current_stage,
+                "feasibility_status": assessment.status if assessment is not None else None,
+            })
+        summaries.append(summary)
+    return summaries
 
 
 # Generate and persist initial recommendations
@@ -436,15 +456,55 @@ def submit_travel_details(
             validate_destination_selection(state)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+                # Independently verify the selected departure location.
         try:
-            state["travel_details"] = TravelDetails.model_validate(
-                submission.model_dump(exclude={"request_id", "input_revision"})
+            verified_location = validate_city_country(
+                geoname_id=submission.departure_geoname_id,
+                city=submission.departure_city,
+                country_code=submission.departure_country_code,
             )
+
+        except InvalidLocationError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=str(exc),
+            ) from exc
+
+        except LocationServiceError as exc:
+            logger.warning(
+                "Departure location verification unavailable: %s",
+                type(exc).__name__,
+            )
+
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Unable to verify your departure location. "
+                    "Please try again."
+                ),
+            ) from exc
+
+        # Store verified geographical values instead of
+        # trusting the submitted city and country.
+        try:
+            travel_details_data = submission.model_dump(exclude={ "request_id", "input_revision",})
+            travel_details_data["departure_geoname_id"] = (verified_location.geoname_id)
+
+            travel_details_data["departure_city"] = (verified_location.city)
+            travel_details_data["departure_country_code"] = (verified_location.country_code)
+            state["travel_details"] = TravelDetails.model_validate(travel_details_data)
             state["travel_details"] = normalize_travel_details(state)
+
             if get_missing_travel_details(state):
-                raise ValueError("Provide a departure or return date and all required travel details.")
+                raise ValueError(
+                    "Provide a departure or return date "
+                    "and all required travel details."
+                )
+
         except (ValueError, OverflowError) as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+            raise HTTPException( status_code=422,detail=str(exc),) from exc
+
         # Consume the pending request before invoking the supervisor.
         state["workflow"] = update_workflow_metadata(
             workflow, status="running", pending_user_input=None,

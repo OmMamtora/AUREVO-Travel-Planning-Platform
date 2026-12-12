@@ -23,16 +23,27 @@ class TripResponse(BaseModel):
     budget: int | None
     duration_days: int
     status: str
+    travel_details: TravelDetails | None = None
+    destination_country_code: str | None = None
+    destination_country: str | None = None
+    destination_state: str | None = None
+    current_stage: str | None = None
+    feasibility_status: str | None = None
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True
+)
 
 
 class TravelDetailsSubmission(TravelDetails):
     """Confirmed details for a specific pending workflow request."""
 
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(extra="forbid",str_strip_whitespace=True,)
+
     request_id: UUID
     input_revision: int = Field(gt=0, strict=True)
+
+    departure_geoname_id: int = Field(gt=0, strict=True)
     departure_city: str = Field(min_length=1)
     departure_country_code: str = Field(pattern=r"^[A-Z]{2}$")
+
     travellers: int = Field(gt=0, strict=True)
