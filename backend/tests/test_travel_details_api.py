@@ -1,0 +1,82 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+from app.api.routes import trips
+from app.schemas.trip import TravelDetailsSubmission
+from app.schemas.destination import CustomDestinationInput, DestinationRecommendations
+from app.workflows.state import initialize_travel_state
+
+
+class TestTravelDetailsAPI(unittest.TestCase):
+    def setUp(self):
+        self.user = SimpleNamespace(id=uuid4())
+        self.trip_id = uuid4()
+        self.state = initialize_travel_state(50000, 5, self.trip_id, self.user.id)
+        self.state['destination_recommendations'] = DestinationRecommendations(recommendations=[])
+        self.state['custom_destination'] = CustomDestinationInput(destination='Goa')
+        trips.wait_for_travel_details(self.state)
+        self.trip = SimpleNamespace(planning_state={}, id=self.trip_id, user_id=self.user.id)
+        self.db = Mock()
+        self.payload = dict(request_id=self.state['workflow'].pending_user_input.request_id,
+                            input_revision=1, departure_city=' Pune ', departure_country_code='IN',
+                            start_date='2027-01-15', travellers=2)
+
+    def submit(self, **changes):
+        payload = TravelDetailsSubmission(**(self.payload | changes))
+        with patch.object(trips, 'get_owned_trip', return_value=self.trip) as owned, \
+             patch.object(trips, 'load_travel_state', return_value=self.state), \
+             patch.object(trips, 'save_travel_state') as save:
+            try:
+                return trips.submit_travel_details(self.trip_id, payload, self.db, self.user)
+            finally:
+                owned.assert_called_once_with(self.trip_id, self.user.id, self.db, lock=True)
+                self.save = save
+
+    def test_success_routes_to_feasibility(self):
+        result = self.submit()
+        self.assertEqual(result['travel_details']['end_date'], '2027-01-19')
+        self.assertEqual(result['travel_details']['departure_city'], 'Pune')
+        self.assertEqual(result['supervisor_decision']['action'], 'assess_destination_feasibility')
+        self.assertEqual(result['current_stage'], 'destination_feasibility')
+        self.assertIsNone(result['pending_user_input'])
+        self.assertIsNone(self.state['destination_feasibility'])
+        self.save.assert_called_once()
+
+    def test_end_date_only(self):
+        result = self.submit(start_date=None, end_date='2027-01-19')
+        self.assertEqual(result['travel_details']['start_date'], '2027-01-15')
+
+    def assert_rejected(self, status, **changes):
+        with self.assertRaises(HTTPException) as caught:
+            self.submit(**changes)
+        self.assertEqual(caught.exception.status_code, status)
+        self.save.assert_not_called()
+        self.db.rollback.assert_called()
+
+    def test_stale_request(self):
+        self.assert_rejected(409, request_id=uuid4())
+
+    def test_stale_revision(self):
+        self.assert_rejected(409, input_revision=2)
+
+    def test_duration_mismatch(self):
+        self.assert_rejected(422, end_date='2027-01-20')
+
+    def test_missing_dates(self):
+        self.assert_rejected(422, start_date=None)
+
+    def test_duplicate_submission(self):
+        self.submit()
+        self.assert_rejected(409)
+
+    def test_invalid_travellers(self):
+        with self.assertRaises(ValidationError):
+            TravelDetailsSubmission(**(self.payload | {'travellers': 0}))
+
+    def test_blank_city(self):
+        with self.assertRaises(ValidationError):
+            TravelDetailsSubmission(**(self.payload | {'departure_city': '  '}))

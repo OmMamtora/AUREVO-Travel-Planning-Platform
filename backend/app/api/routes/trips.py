@@ -11,46 +11,32 @@ from app.api.dependencies.auth import get_current_user
 from app.models.user import User
 from app.models.trip import Trip
 
-from app.schemas.trip import TripCreate, TripResponse
-from app.schemas.destination import (
-    DestinationRecommendations,
-    DestinationUserAction,
-)
+from app.schemas.trip import TripCreate, TripResponse, TravelDetailsSubmission
+from app.schemas.planning import TravelDetails
+from app.schemas.destination import DestinationRecommendations,DestinationUserAction
 from app.schemas.workflow import UserInputRequest
 
 from app.agents.destination_agent import destination_agent
-from app.agents.supervisor import update_workflow_metadata
-
-from app.workflows.state import (
-    TravelState,
-    initialize_travel_state,
-)
-from app.workflows.destination_actions import (
-    DestinationActionError,
-    process_destination_action,
+from app.agents.supervisor import (
+    update_workflow_metadata, normalize_travel_details,
+    get_missing_travel_details, supervisor_agent, validate_destination_selection,
 )
 
+from app.workflows.state import TravelState,initialize_travel_state
 
-router = APIRouter(
-    prefix="/trips",
-    tags=["Trips"]
-)
+from app.workflows.destination_actions import DestinationActionError,process_destination_action
+
+
+
+router = APIRouter( prefix="/trips",tags=["Trips"])
 
 state_adapter = TypeAdapter(TravelState)
 
 
 # Retrieve an authenticated user's trip
-def get_owned_trip(
-    trip_id: UUID,
-    user_id: UUID,
-    db: Session,
-    lock: bool = False,
-) -> Trip:
+def get_owned_trip(trip_id: UUID,user_id: UUID,db: Session,lock: bool = False,) -> Trip:
 
-    query = db.query(Trip).filter(
-        Trip.id == trip_id,
-        Trip.user_id == user_id,
-    )
+    query = db.query(Trip).filter(Trip.id == trip_id,Trip.user_id == user_id,)
 
     if lock:
         query = query.with_for_update()
@@ -58,11 +44,7 @@ def get_owned_trip(
     trip = query.first()
 
     if trip is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Trip not found.",
-        )
-
+        raise HTTPException(status_code=404,detail="Trip not found.",)
     return trip
 
 
@@ -70,64 +52,34 @@ def get_owned_trip(
 def load_travel_state(trip: Trip) -> TravelState:
 
     if trip.planning_state is not None:
-        state = state_adapter.validate_python(
-            trip.planning_state
-        )
+        state = state_adapter.validate_python(trip.planning_state)
 
-        if (
-            state["workflow"].trip_id != trip.id
-            or state["workflow"].user_id != trip.user_id
-        ):
-            raise HTTPException(
-                status_code=500,
-                detail="Invalid saved planning state.",
-            )
+        if (state["workflow"].trip_id != trip.id or state["workflow"].user_id != trip.user_id):
+            raise HTTPException(status_code=500,detail="Invalid saved planning state.",)
 
         return state
 
     if trip.budget is None or trip.budget <= 0:
-        raise HTTPException(
-            status_code=422,
-            detail="A valid trip budget is required.",
-        )
+        raise HTTPException(status_code=422,detail="A valid trip budget is required.",)
 
-    return initialize_travel_state(
-        budget=trip.budget,
-        duration_days=trip.duration_days,
-        trip_id=trip.id,
-        user_id=trip.user_id,
-    )
+    return initialize_travel_state(budget=trip.budget,duration_days=trip.duration_days,trip_id=trip.id,user_id=trip.user_id,)
 
 
 # Persist the existing workflow
-def save_travel_state(
-    trip: Trip,
-    travel_state: TravelState,
-    db: Session,
-) -> None:
+def save_travel_state(trip: Trip,travel_state: TravelState,db: Session,) -> None:
 
-    validated_state = state_adapter.validate_python(
-        travel_state
-    )
+    validated_state = state_adapter.validate_python(travel_state)
 
-    trip.planning_state = state_adapter.dump_python(
-        validated_state,
-        mode="json",
-        round_trip=True,
-    )
+    trip.planning_state = state_adapter.dump_python(validated_state,mode="json",round_trip=True,)
 
     planning_input = validated_state["planning_input"]
 
     trip.budget = int(planning_input.budget)
     trip.duration_days = planning_input.duration_days
 
-    selected = validated_state.get(
-        "selected_destination"
-    )
+    selected = validated_state.get("selected_destination")
 
-    custom = validated_state.get(
-        "custom_destination"
-    )
+    custom = validated_state.get("custom_destination")
 
     if selected is not None:
         trip.destination = selected.destination
@@ -156,16 +108,11 @@ def save_travel_state(
 
 
 # Pause the workflow for destination selection
-def wait_for_destination_action(
-    travel_state: TravelState,
-) -> None:
+def wait_for_destination_action(travel_state: TravelState,) -> None:
 
     workflow = travel_state["workflow"]
 
-    now = max(
-        datetime.now(timezone.utc),
-        workflow.updated_at,
-    )
+    now = max(datetime.now(timezone.utc),workflow.updated_at,)
 
     request = UserInputRequest(
         request_id=uuid4(),
@@ -178,17 +125,10 @@ def wait_for_destination_action(
 
     completed_stages = ["initialization"]
 
-    recommendations = travel_state.get(
-        "destination_recommendations"
-    )
+    recommendations = travel_state.get("destination_recommendations")
 
-    if (
-        recommendations is not None
-        and recommendations.recommendations
-    ):
-        completed_stages.append(
-            "destination_recommendation"
-        )
+    if (recommendations is not None and recommendations.recommendations):
+        completed_stages.append("destination_recommendation")
 
     travel_state["workflow"] = update_workflow_metadata(
         workflow,
@@ -205,16 +145,11 @@ def wait_for_destination_action(
 
 
 # Pause the workflow for confirmed travel details
-def wait_for_travel_details(
-    travel_state: TravelState,
-) -> None:
+def wait_for_travel_details(travel_state: TravelState,) -> None:
 
     workflow = travel_state["workflow"]
 
-    now = max(
-        datetime.now(timezone.utc),
-        workflow.updated_at,
-    )
+    now = max( datetime.now(timezone.utc), workflow.updated_at,)
 
     request = UserInputRequest(
         request_id=uuid4(),
@@ -261,28 +196,17 @@ def wait_for_travel_details(
 
 
 # Prepare the destination API response
-def build_destination_response(
-    trip_id: UUID,
-    travel_state: TravelState,
-) -> dict:
+def build_destination_response(trip_id: UUID,travel_state: TravelState,) -> dict:
 
-    recommendations = travel_state.get(
-        "destination_recommendations"
-    )
+    recommendations = travel_state.get("destination_recommendations")
 
-    exploration = travel_state[
-        "destination_exploration"
-    ]
+    exploration = travel_state["destination_exploration"]
 
     workflow = travel_state["workflow"]
 
-    selected = travel_state.get(
-        "selected_destination"
-    )
+    selected = travel_state.get("selected_destination")
 
-    custom = travel_state.get(
-        "custom_destination"
-    )
+    custom = travel_state.get("custom_destination")
 
     request = workflow.pending_user_input
 
@@ -336,40 +260,24 @@ def build_destination_response(
 
 
 # Execute the existing Destination Agent
-def run_destination_generation(
-    travel_state: TravelState,
-) -> bool:
+def run_destination_generation(travel_state: TravelState,) -> bool:
 
-    previous_count = travel_state[
-        "destination_exploration"
-    ].generation_count
+    previous_count = travel_state["destination_exploration"].generation_count
 
     result = destination_agent(travel_state)
 
     travel_state.update(result)
 
-    exploration = travel_state[
-        "destination_exploration"
-    ]
+    exploration = travel_state["destination_exploration"]
 
-    wait_for_destination_action(
-        travel_state
-    )
+    wait_for_destination_action(travel_state)
 
     return exploration.generation_count > previous_count
 
 
 # Create a new trip
-@router.post(
-    "/",
-    response_model=TripResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_trip(
-    trip_data: TripCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
+@router.post("/",response_model=TripResponse,status_code=status.HTTP_201_CREATED,)
+def create_trip(trip_data: TripCreate,db: Session = Depends(get_db),current_user: User = Depends(get_current_user),):
 
     trip = Trip(
         user_id=current_user.id,
@@ -388,78 +296,33 @@ def create_trip(
 
 
 # Retrieve authenticated user's trips
-@router.get(
-    "/",
-    response_model=list[TripResponse],
-)
-def get_trips(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
+@router.get("/",response_model=list[TripResponse],)
+def get_trips(db: Session = Depends(get_db),current_user: User = Depends(get_current_user),):
 
-    return (
-        db.query(Trip)
-        .filter(
-            Trip.user_id == current_user.id
-        )
-        .all()
-    )
+    return (db.query(Trip).filter(Trip.user_id == current_user.id).all())
 
 
 # Generate and persist initial recommendations
-@router.post(
-    "/{trip_id}/destinations",
-)
-def generate_destinations(
-    trip_id: UUID,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
+@router.post("/{trip_id}/destinations",)
+def generate_destinations(trip_id: UUID,db: Session = Depends(get_db),current_user: User = Depends(get_current_user),):
 
-    trip = get_owned_trip(
-        trip_id,
-        current_user.id,
-        db,
-        lock=True,
-    )
-
+    trip = get_owned_trip(trip_id,current_user.id,db,lock=True,)
     travel_state = load_travel_state(trip)
 
-    exploration = travel_state[
-        "destination_exploration"
-    ]
+    exploration = travel_state["destination_exploration"]
 
     # Return existing recommendations instead of
     # generating another initial batch.
-    if (
-        exploration.generation_count > 0
-        or travel_state["workflow"].status == "cancelled"
-        or travel_state.get("selected_destination") is not None
-        or travel_state.get("custom_destination") is not None
-    ):
-        response = build_destination_response(
-            trip_id,
-            travel_state,
-        )
-
+    if (exploration.generation_count > 0 or travel_state["workflow"].status == "cancelled" or travel_state.get("selected_destination") is not None or travel_state.get("custom_destination") is not None):
+        response = build_destination_response(trip_id,travel_state,)
         db.rollback()
-
         return response
 
-    generated = run_destination_generation(
-        travel_state
-    )
+    generated = run_destination_generation(travel_state)
 
-    response = build_destination_response(
-        trip_id,
-        travel_state,
-    )
+    response = build_destination_response(trip_id,travel_state,)
 
-    save_travel_state(
-        trip,
-        travel_state,
-        db,
-    )
+    save_travel_state(trip,travel_state,db,)
 
     if not generated:
         raise HTTPException(
@@ -469,25 +332,14 @@ def generate_destinations(
                 "the moment. Please try again."
             ),
         )
-
     return response
 
 
 # Retrieve saved recommendations
-@router.get(
-    "/{trip_id}/destinations",
-)
-def get_destinations(
-    trip_id: UUID,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
+@router.get("/{trip_id}/destinations",)
+def get_destinations(trip_id: UUID,db: Session = Depends(get_db),current_user: User = Depends(get_current_user),):
 
-    trip = get_owned_trip(
-        trip_id,
-        current_user.id,
-        db,
-    )
+    trip = get_owned_trip(trip_id,current_user.id,db,)
 
     if trip.planning_state is None:
         raise HTTPException(
@@ -497,29 +349,14 @@ def get_destinations(
 
     travel_state = load_travel_state(trip)
 
-    return build_destination_response(
-        trip_id,
-        travel_state,
-    )
+    return build_destination_response(trip_id,travel_state,)
 
 
 # Process existing destination exploration actions
-@router.post(
-    "/{trip_id}/destinations/actions",
-)
-def handle_destination_action(
-    trip_id: UUID,
-    action: DestinationUserAction,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
+@router.post("/{trip_id}/destinations/actions",)
+def handle_destination_action(trip_id: UUID,action: DestinationUserAction,db: Session = Depends(get_db),current_user: User = Depends(get_current_user),):
 
-    trip = get_owned_trip(
-        trip_id,
-        current_user.id,
-        db,
-        lock=True,
-    )
+    trip = get_owned_trip(trip_id,current_user.id,db,lock=True,)
 
     if trip.planning_state is None:
         raise HTTPException(
@@ -535,58 +372,86 @@ def handle_destination_action(
 
         new_input = action.updated_planning_input
 
-        TripCreate(
-            budget=new_input.budget,
-            duration_days=new_input.duration_days,
-        )
-
+        TripCreate(budget=new_input.budget,duration_days=new_input.duration_days,)
     travel_state["destination_user_action"] = action
 
     try:
 
-        result = process_destination_action(
-            travel_state
-        )
-
+        result = process_destination_action(travel_state)
         travel_state.update(result)
 
     except DestinationActionError as exc:
 
         db.rollback()
 
-        raise HTTPException(
-            status_code=409,
-            detail=str(exc),
-        ) from exc
+        raise HTTPException(status_code=409,detail=str(exc),) from exc
 
-    if action.action in (
-        "explore_more",
-        "refine_preferences",
-        "edit_trip_details",
-    ):
+    if action.action in ("explore_more","refine_preferences","edit_trip_details",):
 
-        run_destination_generation(
-            travel_state
-        )
+        run_destination_generation(travel_state)
 
-    elif action.action in (
-        "select_destination",
-        "select_custom_destination",
-    ):
+    elif action.action in ("select_destination","select_custom_destination",):
 
-        wait_for_travel_details(
-            travel_state
-        )
+        wait_for_travel_details(travel_state)
 
-    response = build_destination_response(
-        trip_id,
-        travel_state,
-    )
+    response = build_destination_response(trip_id,travel_state,)
 
-    save_travel_state(
-        trip,
-        travel_state,
-        db,
-    )
+    save_travel_state(trip,travel_state,db,)
 
     return response
+
+# Submit confirmed details and route to feasibility without executing it.
+@router.post("/{trip_id}/travel-details")
+def submit_travel_details(
+    trip_id: UUID,
+    submission: TravelDetailsSubmission,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    trip = get_owned_trip(trip_id, current_user.id, db, lock=True)
+    try:
+        if trip.planning_state is None:
+            raise HTTPException(status_code=409, detail="Select a destination first.")
+        state = load_travel_state(trip)
+        workflow = state["workflow"]
+        request = workflow.pending_user_input
+        if (workflow.status != "waiting_for_user"
+            or workflow.current_stage != "travel_details"
+            or request is None or request.stage != "travel_details"
+            or request.request_id != submission.request_id
+            or state["destination_exploration"].input_revision != submission.input_revision):
+            raise HTTPException(status_code=409, detail="Travel details request is outdated or already processed.")
+        if state.get("hotel_bookings"):
+            raise HTTPException(status_code=409, detail="Existing bookings require a dedicated management workflow.")
+        try:
+            validate_destination_selection(state)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        try:
+            state["travel_details"] = TravelDetails.model_validate(
+                submission.model_dump(exclude={"request_id", "input_revision"})
+            )
+            state["travel_details"] = normalize_travel_details(state)
+            if get_missing_travel_details(state):
+                raise ValueError("Provide a departure or return date and all required travel details.")
+        except (ValueError, OverflowError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        # Consume the pending request before invoking the supervisor.
+        state["workflow"] = update_workflow_metadata(
+            workflow, status="running", pending_user_input=None,
+            updated_at=max(datetime.now(timezone.utc), workflow.updated_at),
+        )
+        # Force reassessment; supervisor owns dependent output invalidation.
+        state["destination_feasibility"] = None
+        state.update(supervisor_agent(state))
+        decision = state["supervisor_decision"]
+        if decision.action != "assess_destination_feasibility":
+            raise HTTPException(status_code=409, detail="Travel details could not advance to feasibility.")
+        response = build_destination_response(trip_id, state)
+        response["travel_details"] = state["travel_details"].model_dump(mode="json")
+        response["supervisor_decision"] = decision.model_dump(mode="json")
+        save_travel_state(trip, state, db)
+        return response
+    except Exception:
+        db.rollback()
+        raise
