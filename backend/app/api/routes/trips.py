@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -17,9 +18,11 @@ from app.schemas.destination import DestinationRecommendations,DestinationUserAc
 from app.schemas.workflow import UserInputRequest
 
 from app.agents.destination_agent import destination_agent
+from app.agents.destination_feasibility import assess_destination_feasibility
 from app.agents.supervisor import (
     update_workflow_metadata, normalize_travel_details,
     get_missing_travel_details, supervisor_agent, validate_destination_selection,
+    has_current_destination_feasibility,
 )
 
 from app.workflows.state import TravelState,initialize_travel_state
@@ -31,6 +34,7 @@ from app.workflows.destination_actions import DestinationActionError,process_des
 router = APIRouter( prefix="/trips",tags=["Trips"])
 
 state_adapter = TypeAdapter(TravelState)
+logger = logging.getLogger(__name__)
 
 
 # Retrieve an authenticated user's trip
@@ -209,8 +213,13 @@ def build_destination_response(trip_id: UUID,travel_state: TravelState,) -> dict
     custom = travel_state.get("custom_destination")
 
     request = workflow.pending_user_input
+    assessment = travel_state.get("destination_feasibility")
+    decision = travel_state.get("supervisor_decision")
 
     return {
+        "travel_details": travel_state["travel_details"].model_dump(mode="json"),
+        "destination_feasibility": assessment.model_dump(mode="json") if assessment is not None else None,
+        "supervisor_decision": decision.model_dump(mode="json") if decision is not None else None,
         "trip_id": str(trip_id),
 
         "recommendations": (
@@ -400,7 +409,7 @@ def handle_destination_action(trip_id: UUID,action: DestinationUserAction,db: Se
 
     return response
 
-# Submit confirmed details and route to feasibility without executing it.
+# Submit confirmed details and execute preliminary feasibility.
 @router.post("/{trip_id}/travel-details")
 def submit_travel_details(
     trip_id: UUID,
@@ -447,9 +456,28 @@ def submit_travel_details(
         decision = state["supervisor_decision"]
         if decision.action != "assess_destination_feasibility":
             raise HTTPException(status_code=409, detail="Travel details could not advance to feasibility.")
+        try:
+            update = assess_destination_feasibility(state)
+            candidate = {**state, **update}
+            if not has_current_destination_feasibility(candidate):
+                raise ValueError("Assessment does not match the current trip.")
+            if candidate["destination_feasibility"].status == "preliminarily_feasible" and candidate.get("selected_destination") is None:
+                raise ValueError("Feasible destination was not resolved.")
+        except Exception as exc:
+            logger.warning("Destination feasibility unavailable: %s", type(exc).__name__)
+            # Roll back the transaction so the original request can be retried.
+            raise HTTPException(status_code=503, detail="Destination assessment unavailable. Please retry your travel details.") from exc
+        state.update(update)
+        state.update(supervisor_agent(state))
+        decision = state["supervisor_decision"]
+        feasible = state["destination_feasibility"].status == "preliminarily_feasible"
+        if feasible:
+            valid_next = decision.action == "execute_agent" and decision.next_agent == "transport"
+        else:
+            valid_next = decision.action == "request_user_input" and decision.next_stage == "destination_feasibility"
+        if not valid_next:
+            raise HTTPException(status_code=500, detail="Unexpected feasibility routing decision.")
         response = build_destination_response(trip_id, state)
-        response["travel_details"] = state["travel_details"].model_dump(mode="json")
-        response["supervisor_decision"] = decision.model_dump(mode="json")
         save_travel_state(trip, state, db)
         return response
     except Exception:

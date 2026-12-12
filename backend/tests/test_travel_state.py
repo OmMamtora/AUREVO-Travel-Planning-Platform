@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
+from app.workflows.checkpoints import travel_checkpoint_serializer
 from langgraph.graph import StateGraph, START, END
 from langgraph.graph.message import add_messages
 
@@ -453,7 +454,7 @@ class TestTravelState(unittest.TestCase):
     def test_in_memory_checkpoint(self) -> None:
         """Verify that LangGraph stores workflow checkpoints."""
 
-        checkpointer = InMemorySaver()
+        checkpointer = InMemorySaver(serde=travel_checkpoint_serializer())
 
         graph = build_test_graph(checkpointer)
 
@@ -476,7 +477,7 @@ class TestTravelState(unittest.TestCase):
     def test_checkpoint_structured_models(self) -> None:
         """Verify that checkpoint restoration preserves structured models."""
 
-        graph = build_test_graph(InMemorySaver())
+        graph = build_test_graph(InMemorySaver(serde=travel_checkpoint_serializer()))
 
         config = {
             "configurable": {
@@ -500,7 +501,7 @@ class TestTravelState(unittest.TestCase):
     def test_checkpoint_history(self) -> None:
         """Verify that intermediate workflow checkpoints are available."""
 
-        graph = build_test_graph(InMemorySaver())
+        graph = build_test_graph(InMemorySaver(serde=travel_checkpoint_serializer()))
 
         config = {
             "configurable": {
@@ -517,7 +518,7 @@ class TestTravelState(unittest.TestCase):
     def test_checkpoint_thread_isolation(self) -> None:
         """Verify that separate workflow threads remain independent."""
 
-        graph = build_test_graph(InMemorySaver())
+        graph = build_test_graph(InMemorySaver(serde=travel_checkpoint_serializer()))
 
         second_state = initialize_travel_state(
             budget=50000,
@@ -562,7 +563,7 @@ class TestTravelState(unittest.TestCase):
     def test_checkpoint_update(self) -> None:
         """Verify that an existing checkpoint can receive a partial update."""
 
-        graph = build_test_graph(InMemorySaver())
+        graph = build_test_graph(InMemorySaver(serde=travel_checkpoint_serializer()))
 
         config = {
             "configurable": {
